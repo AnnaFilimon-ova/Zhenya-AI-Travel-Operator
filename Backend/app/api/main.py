@@ -1,7 +1,8 @@
+import os
 from pathlib import Path
 from typing import Literal
 
-from fastapi import Depends, FastAPI, Request
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -10,28 +11,45 @@ from sqlalchemy.dialects.postgresql import insert
 
 from app.api.auth import current_user
 from app.api.cart_routes import router as cart_router
+from app.api.nearby_routes import router as nearby_router
+from app.api.settings_routes import router as settings_router
 from app.db import SessionLocal
 from app.models import User, UserPreferences
 
-WEBAPP_DIR = Path(__file__).resolve().parents[2] / "webapp"
+# Собранный фронт (React + Vite): index.html, assets/ и static/ (шрифты, картинки).
+# В контейнере это /srv/frontend/dist, локально <репозиторий>/frontend/dist.
+# Путь можно переопределить переменной окружения FRONTEND_DIST.
+DIST_DIR = Path(
+    os.getenv("FRONTEND_DIST")
+    or Path(__file__).resolve().parents[3] / "frontend" / "dist"
+)
 
-# Ключи должны совпадать с webapp/js/constants.js
+# Ключи должны совпадать с frontend/src/constants.ts
+# "urbex" оставлен для уже сохранённых профилей, во фронте он заменён на "gothic".
 TRAVEL_TYPES = {
     "beach", "city", "nature", "culture", "active", "relax",
-    "gastro", "nightlife", "urbex", "aesthetic", "music", "shopping",
+    "gastro", "nightlife", "gothic", "urbex", "aesthetic", "music", "shopping",
 }
 FOOD_PREFS = {"vegan", "vegetarian", "meat", "fish", "seafood", "halal"}
 
 app = FastAPI(title="Zhenya API")
 app.include_router(cart_router)
+app.include_router(nearby_router)
+app.include_router(settings_router)
 
 
 @app.middleware("http")
-async def revalidate_webapp(request: Request, call_next):
-    """Страница и её файлы всегда сверяются с сервером, чтобы не залипал старый интерфейс."""
+async def webapp_cache_headers(request: Request, call_next):
+    """Страница и статика всегда сверяются с сервером, чтобы не залипал старый интерфейс.
+
+    Файлы из /assets имеют хеш в имени (index-AbC123.js), поэтому их можно кешировать надолго.
+    """
     response = await call_next(request)
-    if request.url.path == "/" or request.url.path.startswith("/static"):
+    path = request.url.path
+    if path == "/" or path.startswith("/static"):
         response.headers["Cache-Control"] = "no-cache"
+    elif path.startswith("/assets/") and response.status_code == 200:
+        response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
     return response
 
 
@@ -41,6 +59,7 @@ class ProfileIn(BaseModel):
     occupation: Literal[
         "", "schoolchild", "student", "working", "freelancer", "entrepreneur", "retired", "other"
     ] = ""
+    home_city: str | None = Field(default=None, max_length=60)
     with_pets: bool = False
     accessible: bool = False
     travel_types: list[str] = Field(default_factory=list, max_length=20)
@@ -83,6 +102,7 @@ async def get_profile(tg_user: dict = Depends(current_user)) -> dict:
             "display_name": user.display_name or user.first_name or "",
             "gender": user.gender or "",
             "occupation": user.occupation or "",
+            "home_city": user.home_city or "",
             "with_pets": prefs.with_pets if prefs else False,
             "accessible": prefs.accessible if prefs else False,
             "travel_types": list(prefs.travel_types or []) if prefs else [],
@@ -104,6 +124,8 @@ async def save_profile(
         user.display_name = body.display_name.strip() or None
         user.gender = body.gender or None
         user.occupation = body.occupation or None
+        if body.home_city is not None:
+            user.home_city = body.home_city.strip() or None
 
         stmt = insert(UserPreferences).values(
             user_id=user.id,
@@ -129,9 +151,22 @@ async def save_profile(
     return {"ok": True}
 
 
+# ---- фронтенд: должен идти ПОСЛЕ всех /api-маршрутов ----
+
+
 @app.get("/")
 async def index() -> FileResponse:
-    return FileResponse(WEBAPP_DIR / "index.html")
+    page = DIST_DIR / "index.html"
+    if not page.is_file():
+        raise HTTPException(
+            status_code=404,
+            detail="Фронтенд не собран: выполни `npm run build` в папке frontend.",
+        )
+    return FileResponse(page)
 
 
-app.mount("/static", StaticFiles(directory=WEBAPP_DIR), name="static")
+# Папки монтируем только если они есть, чтобы API и тесты запускались и без собранного фронта.
+for _prefix in ("assets", "static"):
+    _folder = DIST_DIR / _prefix
+    if _folder.is_dir():
+        app.mount(f"/{_prefix}", StaticFiles(directory=_folder), name=_prefix)

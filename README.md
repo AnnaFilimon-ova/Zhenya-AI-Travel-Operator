@@ -1,31 +1,65 @@
-# ✈️ Travel agent Zhenya
+# Женя — AI-оператор путешествий
 
-## 📌 Description
-Zhenya is your personal travel agent. It finds flights, help you plan your trips, and makes traveling easier.
+Telegram Mini App: React, TypeScript, Vite, FastAPI, aiogram, PostgreSQL.
 
-## 🛬 How to use
-- Open Zhenya's Telegram Bot 
-- Type /start
-- Set up your profile in the mini app and follow Zhenya's progress
-- Send Zhenya a message with your travel request
+## Запуск (Windows / PowerShell)
 
-## 🚀 Features
-- Beautiful  and user-friendly interface
-- Flight search
-- Additional mini app features, such as light and dark themes, English and Russian language options, and the ability to choose the bot's gender
-- Shopping cart and payment options
+Команды выполняются в корне проекта. Нужен Docker Desktop.
+Существующий `.env` сохраняется; для новой установки скопируйте `.env.example`
+и заполните `BOT_TOKEN`, `OPENROUTER_API_KEY` и другие используемые ключи.
+При публичном запуске через Compose гостевой обход Telegram-авторизации
+принудительно выключен.
 
-## ⚙️ Installation
-```bash
-TODO
+```powershell
+docker compose up -d --build
 ```
 
-## 🛠 Tech Stack
-- Python
-- Google Gemini
-- FastAPI
-- Aiogram
-- Postgres
-- SqlAlchemy
-- SqlLite
-- Docker
+Compose запускает PostgreSQL, приложение, Cloudflare Quick Tunnel и бота.
+Публичный адрес выдаётся Cloudflare автоматически. Бот каждые 10 секунд
+проверяет внутренний endpoint Cloudflare, проверяет публичный `/health`
+для нового адреса и обновляет кнопку Telegram через Bot API. Команда `/app`
+использует тот же актуальный адрес. Менять `WEBAPP_URL` вручную не нужно.
+
+```powershell
+docker compose logs -f cloudflared bot
+```
+
+После строки `Telegram menu updated: https://...trycloudflare.com`
+используйте кнопку «Открыть Женю» в личном чате с ботом или свежую команду
+`/app`. Кнопка Main Mini App в профиле бота — отдельная настройка BotFather;
+она не обновляется этим механизмом. Команда `/app` также сбрасывает
+индивидуальную настройку кнопки чата, чтобы та наследовала актуальный адрес.
+
+Для автоматического старта необходимо, чтобы Docker Desktop запускался
+при входе в Windows, а ноутбук оставался включённым и подключённым к сети.
+Quick Tunnel не имеет постоянного адреса или гарантии доступности;
+он предназначен для разработки и тестирования.
+
+Для ручного запуска бота без Docker Compose можно указать
+`WEBAPP_URL` в `.env`. В Compose используется актуальный адрес Quick Tunnel.
+
+## Перед демонстрацией
+
+- Откройте бота с другого Telegram-аккаунта и проверьте профиль, настройки,
+  «Рядом», корзину и ответ ИИ на обычный запрос.
+- Если OpenRouter отвечает 401, проверьте `OPENROUTER_API_KEY` в корневом
+  `.env` и пересоздайте контейнер бота. Не публикуйте ключи и .env.
+- При демонстрации оплаты используйте тестовый режим. Цены, полученные
+  из источников оценок, должны оставаться явно помеченными как ориентировочные.
+- Делитесь ссылкой на Telegram-бота; постоянный публичный сервис требует
+  стабильного HTTPS-адреса и инфраструктуры. Quick Tunnel подходит для демо.
+
+## Разработка фронтенда
+
+```powershell
+cd frontend
+npm ci
+npm run dev
+```
+
+Vite проксирует API на `http://127.0.0.1:8080`.
+`npm run build` создаёт `frontend/dist`; Docker самостоятельно собирает
+фронтенд при сборке образа. Сборка использует локальный Telegram SDK и
+классический JS-бандл для совместимости с Telegram на iOS.
+
+Не удаляйте том базы PostgreSQL при обновлении проекта.

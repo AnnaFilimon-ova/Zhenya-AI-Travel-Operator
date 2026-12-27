@@ -1,5 +1,18 @@
 # Сборка из корня репозитория: docker build -f Backend/Dockerfile .
 
+# ---- этап 0: собираем фронт (React + TypeScript + Vite) ----
+FROM node:22-alpine AS frontend
+WORKDIR /frontend
+COPY frontend/package.json frontend/package-lock.json ./
+RUN --mount=type=cache,target=/root/.npm \
+    npm config set fetch-retries 5 \
+ && npm config set fetch-retry-mintimeout 20000 \
+ && npm config set fetch-retry-maxtimeout 120000 \
+ && npm config set fetch-timeout 300000 \
+ && npm ci --no-audit --no-fund
+COPY frontend/ ./
+RUN npm run build
+
 # ---- этап 1: ставим зависимости в виртуальное окружение ----
 FROM python:3.11-slim-bookworm AS builder
 ENV PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1
@@ -18,6 +31,8 @@ COPY --from=builder /opt/venv /opt/venv
 WORKDIR /srv/Backend
 COPY --chown=app:app Backend/ /srv/Backend/
 COPY --chown=app:app Agent/ /srv/Agent/
+# Готовая сборка фронта: index.html, assets/ и static/ (шрифты, картинки)
+COPY --from=frontend --chown=app:app /frontend/dist /srv/frontend/dist
 USER app
 
 EXPOSE 8080

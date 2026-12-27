@@ -1,11 +1,16 @@
+x-app-env: &app-env
+  DATABASE_URL: postgresql+asyncpg://postgres:${POSTGRES_PASSWORD:-zhenya}@db:5432/zhenya_db
+  HF_HOME: /tmp/huggingface
+  XDG_CACHE_HOME: /tmp/.cache
+  # Public tunnel: never accept the local development user bypass.
+  DEV_USER_ID: ""
 
 x-app: &app
   build:
     context: .
     dockerfile: Backend/Dockerfile
   env_file: .env
-  environment:
-    DATABASE_URL: postgresql+asyncpg://postgres:${POSTGRES_PASSWORD:-zhenya}@db:5432/zhenya_db
+  environment: *app-env
 
 services:
   db:
@@ -15,7 +20,6 @@ services:
       POSTGRES_DB: zhenya_db
     volumes:
       - pgdata:/var/lib/postgresql/data
-      - ./Backend/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres -d zhenya_db"]
       interval: 5s
@@ -43,23 +47,34 @@ services:
       start_period: 20s
     restart: unless-stopped
 
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    command:
+      - tunnel
+      - --no-autoupdate
+      - --protocol
+      - http2
+      - --metrics
+      - 0.0.0.0:20241
+      - --url
+      - http://app:8080
+    depends_on:
+      app:
+        condition: service_healthy
+    # Metrics are available only on the Docker network (no host port).
+    restart: unless-stopped
+
   bot:
     <<: *app
     command: python -m app.bot.main
-    depends_on:
-      app:
-        condition: service_healthy
-    restart: on-failure
-
-  ngrok:
-    image: ngrok/ngrok:latest
-    container_name: zhenya-ngrok
-    command: http app:8080
     environment:
-      NGROK_AUTHTOKEN: ${NGROK_AUTHTOKEN}
+      <<: *app-env
+      CLOUDFLARED_METRICS_URL: http://cloudflared:20241
     depends_on:
       app:
         condition: service_healthy
+      cloudflared:
+        condition: service_started
     restart: unless-stopped
 
 volumes:

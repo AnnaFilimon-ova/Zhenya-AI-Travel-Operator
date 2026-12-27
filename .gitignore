@@ -44,3 +44,10 @@ logs/
 build/
 dist/
 *.egg-info/
+
+# Local migration copies and generated artifacts
+/unpacked/
+/cleanup-zhenya.ps1
+/start-zhenya.py
+*.tsbuildinfo
+*.zip

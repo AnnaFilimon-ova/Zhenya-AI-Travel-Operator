@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="ru" data-theme="light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#f4fbfa" />
+    <title>Женя</title>
+    <script>
+      (function () {
+        try {
+          var pref = localStorage.getItem("zhenya-theme") || "auto";
+          var tg = window.Telegram && window.Telegram.WebApp;
+          var system = tg && tg.initData
+            ? tg.colorScheme
+            : (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+          document.documentElement.dataset.theme = (pref === "auto" ? system : pref) === "dark" ? "dark" : "light";
+        } catch (e) {}
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="boot-status" role="status" aria-live="polite" style="position:fixed;inset:0;z-index:10000;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:12px;padding:24px;text-align:center;background:#f4fbfa;color:#172d40;font:16px -apple-system,BlinkMacSystemFont,Arial,sans-serif">
+      <strong style="font-size:24px">Женя</strong>
+      <span id="boot-message">Загружаем мини-приложение…</span>
+      <button id="boot-retry" type="button" hidden onclick="location.reload()" style="padding:10px 18px;font:inherit">Повторить</button>
+    </div>
+    <script>
+      // Статический экран уже готов. Native bridge разблокирует его даже если SDK ещё загружается.
+      try {
+        if (window.TelegramWebviewProxy && typeof window.TelegramWebviewProxy.postEvent === "function") {
+          window.TelegramWebviewProxy.postEvent("web_app_ready", '""');
+        }
+      } catch (e) {}
+      // Показываем возможность повторить загрузку, если соединение прервалось.
+      window.setTimeout(function () {
+        var message = document.getElementById("boot-message");
+        var retry = document.getElementById("boot-retry");
+        if (message) message.textContent = "Не удалось загрузить приложение. Проверьте соединение и попробуйте снова.";
+        if (retry) retry.hidden = false;
+        // Если React не запустился, пользователь всё равно увидит сообщение.
+        if (message) {
+          try { window.Telegram.WebApp.ready(); } catch (e) {}
+        }
+      }, 12000);
+    </script>
+    <div id="root"></div>
+    <script defer src="/static/vendor/telegram-web-app.js" onload="try { window.Telegram.WebApp.ready(); } catch (e) {}"></script>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

@@ -12,6 +12,8 @@ MAX_AGE_SECONDS = 24 * 3600
 
 
 def validate_init_data(init_data: str) -> dict:
+    if not settings.bot_token:
+        raise ValueError("bot token not configured")
     pairs = dict(parse_qsl(init_data, keep_blank_values=True))
     received_hash = pairs.pop("hash", None)
     if not received_hash:
@@ -23,10 +25,13 @@ def validate_init_data(init_data: str) -> dict:
 
     if not hmac.compare_digest(calculated, received_hash):
         raise ValueError("bad signature")
-    if time.time() - int(pairs.get("auth_date", "0")) > MAX_AGE_SECONDS:
-        raise ValueError("expired")
-
-    return json.loads(pairs["user"])
+    age = time.time() - int(pairs.get("auth_date", "0"))
+    if age > MAX_AGE_SECONDS or age < -300:
+        raise ValueError("expired or invalid auth date")
+    user = json.loads(pairs["user"])
+    if not isinstance(user, dict) or type(user.get("id")) is not int or user["id"] <= 0:
+        raise ValueError("invalid user")
+    return user
 
 
 async def current_user(authorization: str = Header(default="")) -> dict:

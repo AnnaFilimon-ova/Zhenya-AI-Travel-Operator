@@ -1,11 +1,28 @@
-# Секреты и мусор не попадают в образ
-.git
-.venv
-**/.venv
-.env
+# Secrets
 **/.env
-**/__pycache__
-**/*.pyc
+**/.env.*
+.env
+.env.*
+
+# Version control and local tooling
+.git
+**/.git
 .idea
 .vscode
-node_modules
+**/.venv
+.venv
+**/.pytest_cache
+.pytest_cache
+**/__pycache__
+**/*.pyc
+
+# Generated frontend output; Docker builds it independently
+**/node_modules
+**/dist
+**/*.tsbuildinfo
+
+# Local archives and old migration copies
+unpacked/
+**/*.zip
+start-zhenya.py
+cleanup-zhenya.ps1
